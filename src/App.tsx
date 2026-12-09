@@ -31,7 +31,6 @@ export default function App() {
   const [currentLevelId, setCurrentLevelId] = useState<number>(1);
   const [activeLevelData, setActiveLevelData] = useState<LevelData>(() => LevelGenerator.getLevel(1, 1));
   const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(false);
-  const [dismissRotateHint, setDismissRotateHint] = useState<boolean>(false);
 
   const [stats, setStats] = useState<PlayerStats>({
     health: 3,
@@ -104,7 +103,8 @@ export default function App() {
 
   useEffect(() => {
     const checkOrientation = () => {
-      setIsPortraitMobile(window.innerWidth < 640 && window.innerHeight > window.innerWidth);
+      const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
+      setIsPortraitMobile(isTouchDevice && window.innerHeight > window.innerWidth);
     };
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
@@ -119,6 +119,19 @@ export default function App() {
   }, [stopActiveEngine]);
 
   const startLevel = (worldId: number, levelId: number, latestProgress: SavedProgress = progress) => {
+    // Android Chrome supports locking orientation after a user gesture; fullscreen
+    // also hides browser chrome so the game can use the full landscape viewport.
+    const root = document.documentElement;
+    if (!document.fullscreenElement && root.requestFullscreen) {
+      void root.requestFullscreen().catch(() => undefined);
+    }
+    const orientation = window.screen.orientation as ScreenOrientation & {
+      lock?: (value: 'landscape') => Promise<void>;
+    };
+    if (orientation.lock) {
+      void orientation.lock('landscape').catch(() => undefined);
+    }
+
     stopActiveEngine();
     audioManager.startMusic();
 
@@ -209,7 +222,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative w-screen h-screen bg-[#050508] overflow-hidden select-none">
+    <div className="fixed inset-0 w-[100dvw] h-[100dvh] bg-[#050508] overflow-hidden select-none">
       <canvas
         ref={canvasRef}
         className={`absolute inset-0 w-full h-full block ${
@@ -225,15 +238,13 @@ export default function App() {
             onPause={handlePause}
             bossHealth={bossHealth}
           />
-          {isPortraitMobile && !dismissRotateHint && (
-            <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 bg-black/80 border border-amber-500/40 px-3 py-1.5 rounded-md flex items-center gap-3 text-xs text-stone-200 whitespace-nowrap">
-              <span>Rotate to landscape for best controls</span>
-              <button
-                onClick={() => setDismissRotateHint(true)}
-                className="text-amber-400 font-bold"
-              >
-                OK
-              </button>
+          {isPortraitMobile && (
+            <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-[#050508]/95 px-8 text-center text-stone-100">
+              <div className="text-6xl text-amber-400" aria-hidden="true">↻</div>
+              <h2 className="font-display text-2xl font-bold">Rotate your phone</h2>
+              <p className="max-w-xs text-sm leading-relaxed text-stone-300">
+                Shadow Ninja is designed to be played horizontally. Turn your phone sideways to continue.
+              </p>
             </div>
           )}
           {settings.onScreenControls && (
