@@ -122,7 +122,12 @@ export class Renderer {
     }
   }
 
-  public update(dtScale: number, theme: WorldTheme, width: number, height: number) {
+  public update(
+    dtScale: number,
+    theme: WorldTheme,
+    width: number,
+    height: number
+  ) {
     this.time += 0.02 * dtScale;
     const isRising = theme === 'lava';
     for (const m of this.motes) {
@@ -480,10 +485,16 @@ export class Renderer {
     ctx.fill();
   }
 
-  public drawForegroundMotes(ctx: CanvasRenderingContext2D, theme: WorldTheme) {
+  public drawForegroundMotes(
+    ctx: CanvasRenderingContext2D,
+    theme: WorldTheme,
+    quality: 'low' | 'medium' | 'high' = 'high'
+  ) {
     const pal = PALETTES[theme];
+    const limit = quality === 'low' ? 12 : quality === 'medium' ? 26 : this.motes.length;
     ctx.fillStyle = pal.moteColor;
-    for (const m of this.motes) {
+    for (let i = 0; i < limit; i++) {
+      const m = this.motes[i];
       ctx.save();
       ctx.globalAlpha = m.alpha;
       if (theme === 'bamboo') {

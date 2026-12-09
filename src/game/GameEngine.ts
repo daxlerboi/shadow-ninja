@@ -1,4 +1,4 @@
-import { LevelData, PlayerStats, UpgradeLevels } from '../types/game';
+import { LevelData, PlayerStats, UpgradeLevels, GameSettings } from '../types/game';
 import { InputManager } from '../game/InputManager';
 import { Camera } from '../game/Camera';
 import { ParticleSystem } from '../game/ParticleSystem';
@@ -19,6 +19,8 @@ interface CheckpointState {
   activated: boolean;
 }
 
+const VIRTUAL_HEIGHT = 540;
+
 export class GameEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -37,6 +39,11 @@ export class GameEngine {
   private projectiles: Projectile[] = [];
   private checkpoints: CheckpointState[] = [];
   private activeRespawn: { x: number; y: number };
+
+  private viewWidth: number = 960;
+  private viewHeight: number = VIRTUAL_HEIGHT;
+  private renderScale: number = 1;
+  private graphicsQuality: GameSettings['graphicsQuality'] = 'high';
 
   private stats: PlayerStats;
   private upgrades: UpgradeLevels;
@@ -58,6 +65,7 @@ export class GameEngine {
     levelData: LevelData,
     inputManager: InputManager,
     upgrades: UpgradeLevels,
+    graphicsQuality: GameSettings['graphicsQuality'],
     onPauseRequested: () => void,
     onGameOver: () => void,
     onVictory: (finalStats: PlayerStats) => void,
@@ -68,13 +76,14 @@ export class GameEngine {
     this.levelData = levelData;
     this.inputManager = inputManager;
     this.upgrades = upgrades;
+    this.graphicsQuality = graphicsQuality;
     this.onPauseRequested = onPauseRequested;
     this.onGameOver = onGameOver;
     this.onVictory = onVictory;
     this.onStatsUpdate = onStatsUpdate;
 
     this.resizeCanvas();
-    this.camera = new Camera(this.canvas.width, this.canvas.height);
+    this.camera = new Camera(this.viewWidth, this.viewHeight);
     this.particleSystem = new ParticleSystem();
     this.renderer = new Renderer();
 
@@ -82,7 +91,7 @@ export class GameEngine {
     this.activeRespawn = { x: levelData.playerStart.x, y: levelData.playerStart.y };
     this.camera.snapTo(this.player.x, this.player.y, levelData.width, levelData.height);
 
-    const maxHealth = 2 + upgrades.vitalityLevel; // 3 hearts at Lvl 1 up to 7 at Lvl 5
+    const maxHealth = 2 + upgrades.vitalityLevel;
     const totalScrolls = levelData.collectibles.filter((c) => c.type === 'scroll').length;
 
     this.stats = {
@@ -131,16 +140,34 @@ export class GameEngine {
     this.pushHudStats();
   }
 
+  public setGraphicsQuality(quality: GameSettings['graphicsQuality']) {
+    this.graphicsQuality = quality;
+    this.resizeCanvas();
+  }
+
   private resizeCanvas() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
-      if (this.camera) {
-        this.camera.width = w;
-        this.camera.height = h;
-      }
+    const cssW = Math.max(320, window.innerWidth);
+    const cssH = Math.max(240, window.innerHeight);
+    const rawDpr = window.devicePixelRatio || 1;
+    const dprCap = this.graphicsQuality === 'low' ? 1 : this.graphicsQuality === 'medium' ? 1.35 : 2;
+    const dpr = Math.min(rawDpr, dprCap);
+
+    const targetPixelW = Math.floor(cssW * dpr);
+    const targetPixelH = Math.floor(cssH * dpr);
+
+    if (this.canvas.width !== targetPixelW || this.canvas.height !== targetPixelH) {
+      this.canvas.width = targetPixelW;
+      this.canvas.height = targetPixelH;
+    }
+
+    // Virtual height keeps vertical world framing consistent across Android phones & 1440p desktops
+    this.viewHeight = VIRTUAL_HEIGHT;
+    this.viewWidth = Math.max(480, Math.round((cssW / cssH) * VIRTUAL_HEIGHT));
+    this.renderScale = targetPixelH / VIRTUAL_HEIGHT;
+
+    if (this.camera) {
+      this.camera.width = this.viewWidth;
+      this.camera.height = this.viewHeight;
     }
   }
 
@@ -153,21 +180,26 @@ export class GameEngine {
 
   public stop() {
     this.isRunning = false;
-    cancelAnimationFrame(this.animationFrameId);
+    if (this.animationFrameId) {
+      cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = 0;
+    }
   }
 
   private loop = (timestamp: number) => {
     if (!this.isRunning) return;
 
-    const rawDt = timestamp - this.lastTimestamp;
+    const rawDt = Math.max(0, timestamp - this.lastTimestamp);
     this.lastTimestamp = timestamp;
-    // Normalize to 60fps (16.667ms per frame), clamped to avoid spikes
+    // Normalized to 60fps, safely clamped so 30fps works smoothly and tab switches never jump
     const dtScale = Math.min(2.2, Math.max(0.25, rawDt / 16.667));
 
     this.update(dtScale);
     this.render();
 
-    this.animationFrameId = requestAnimationFrame(this.loop);
+    if (this.isRunning) {
+      this.animationFrameId = requestAnimationFrame(this.loop);
+    }
   };
 
   private updatePlatforms(dtScale: number) {
@@ -190,7 +222,7 @@ export class GameEngine {
           if (plat.fallTimer <= 0) {
             plat.fallingState = 'fallen';
             plat.shakeX = 0;
-            plat.fallTimer = 140; // respawn timer
+            plat.fallTimer = 140;
           }
         } else if (plat.fallingState === 'fallen') {
           plat.y += 6.5 * dtScale;
@@ -211,6 +243,28 @@ export class GameEngine {
     }
   }
 
+  private resetTransientWorldOnRespawn() {
+    for (const plat of this.platforms) {
+      if (plat.type === 'falling') {
+        plat.y = plat.baseY;
+        plat.visible = true;
+        plat.fallingState = 'idle';
+        plat.fallTimer = 0;
+        plat.shakeX = 0;
+      }
+    }
+    for (const haz of this.hazards) {
+      if (haz.type === 'icicle') {
+        haz.reset();
+      }
+    }
+    if (this.boss && this.boss.isAlive) {
+      this.boss.resetPosition();
+    }
+    // Clear hostile projectiles on respawn
+    this.projectiles = this.projectiles.filter((p) => !p.isEnemy);
+  }
+
   private damagePlayer(knockbackDir: number = 0) {
     if (!this.player.hit(knockbackDir)) return;
     this.stats.health = Math.max(0, this.stats.health - 1);
@@ -224,17 +278,13 @@ export class GameEngine {
   }
 
   private handlePlayerDeath() {
+    if (this.player.isDead) return;
     this.player.isDead = true;
     this.stats.lives -= 1;
     this.particleSystem.emit(this.player.x + 14, this.player.y + 22, '#dc2626', 24, 6);
     this.camera.shake(16, 8);
     audioManager.playHit();
-
-    if (this.stats.lives <= 0) {
-      this.respawnDelayTimer = 42;
-    } else {
-      this.respawnDelayTimer = 48;
-    }
+    this.respawnDelayTimer = this.stats.lives <= 0 ? 40 : 46;
   }
 
   private registerHitOnEnemy(enemy: Enemy, dmg: number, knockDir: number) {
@@ -305,9 +355,8 @@ export class GameEngine {
       return;
     }
 
-    this.renderer.update(dtScale, this.levelData.theme, this.canvas.width, this.canvas.height);
+    this.renderer.update(dtScale, this.levelData.theme, this.viewWidth, this.viewHeight);
 
-    // Hitstop freeze frame for visceral katana/dash impact
     if (this.hitstopTimer > 0) {
       this.hitstopTimer -= dtScale;
       this.particleSystem.update(dtScale * 0.4);
@@ -315,7 +364,6 @@ export class GameEngine {
       return;
     }
 
-    // Handle death / respawn delay
     if (this.player.isDead) {
       this.respawnDelayTimer -= dtScale;
       this.particleSystem.update(dtScale);
@@ -326,6 +374,7 @@ export class GameEngine {
           return;
         } else {
           this.stats.health = this.stats.maxHealth;
+          this.resetTransientWorldOnRespawn();
           this.player.respawnAt(this.activeRespawn.x, this.activeRespawn.y);
           this.camera.snapTo(this.player.x, this.player.y, this.levelData.width, this.levelData.height);
         }
@@ -342,7 +391,6 @@ export class GameEngine {
 
     this.updatePlatforms(dtScale);
 
-    // Update Player
     const { spawnedShuriken } = this.player.update(input, this.platforms, this.particleSystem, dtScale);
     if (spawnedShuriken) {
       const dir = this.player.facing === 'right' ? 1 : -1;
@@ -358,7 +406,6 @@ export class GameEngine {
       );
     }
 
-    // Camera tracking
     this.camera.follow(
       this.player.x + this.player.width / 2,
       this.player.y + this.player.height / 2,
@@ -368,7 +415,6 @@ export class GameEngine {
       dtScale
     );
 
-    // Melee Katana Hitbox Detection
     const meleeBox = this.player.getMeleeHitbox();
     const knockDir = this.player.facing === 'right' ? 1 : -1;
 
@@ -386,7 +432,6 @@ export class GameEngine {
           this.breakDestructible(dest);
         }
       }
-      // Deflect enemy projectiles with Katana!
       for (const proj of this.projectiles) {
         if (proj.isAlive && proj.isEnemy && Physics.checkCollision(meleeBox, proj)) {
           proj.isEnemy = false;
@@ -396,7 +441,6 @@ export class GameEngine {
       }
     }
 
-    // Shadow Dash Hit Detection
     if (this.player.isDashing) {
       for (const enemy of this.enemies) {
         if (enemy.isAlive && Physics.checkCollision(this.player, enemy) && this.player.canHitInCurrentDash(enemy.id)) {
@@ -413,7 +457,6 @@ export class GameEngine {
       }
     }
 
-    // Update Projectiles
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const proj = this.projectiles[i];
       proj.update(dtScale);
@@ -423,7 +466,6 @@ export class GameEngine {
           if (enemy.isAlive && Physics.checkCollision(proj, enemy)) {
             proj.isAlive = false;
             if (enemy.canBlockFrontProjectile(proj.vx)) {
-              // Samurai deflects shuriken with metallic sparks!
               this.particleSystem.emit(proj.x, proj.y, '#fef08a', 6, 3.5, { shape: 'spark' });
               this.particleSystem.emitText(enemy.x + 16, enemy.y - 6, 'BLOCKED', '#94a3b8');
               audioManager.playShuriken();
@@ -435,7 +477,13 @@ export class GameEngine {
         }
         if (proj.isAlive && this.boss && this.boss.isAlive && Physics.checkCollision(proj, this.boss)) {
           proj.isAlive = false;
-          this.registerHitOnBoss(proj.damage);
+          if (this.boss.canBlockFrontProjectile(proj.vx)) {
+            this.particleSystem.emit(proj.x, proj.y, '#38bdf8', 7, 3.5, { shape: 'spark' });
+            this.particleSystem.emitText(this.boss.x + 28, this.boss.y - 6, 'GUARDED', '#bae6fd');
+            audioManager.playShuriken();
+          } else {
+            this.registerHitOnBoss(proj.damage);
+          }
         }
         for (const dest of this.destructibles) {
           if (proj.isAlive && !dest.isBroken && Physics.checkCollision(proj, dest)) {
@@ -450,18 +498,22 @@ export class GameEngine {
         }
       }
 
-      if (!proj.isAlive || proj.x < -100 || proj.x > this.levelData.width + 100) {
+      if (
+        !proj.isAlive ||
+        proj.x < -100 ||
+        proj.x > this.levelData.width + 100 ||
+        proj.y < -250 ||
+        proj.y > this.levelData.height + 120
+      ) {
         this.projectiles.splice(i, 1);
       }
     }
 
-    // Update Enemies
     for (const enemy of this.enemies) {
       const eProj = enemy.update(this.platforms, this.player.x, this.player.y, dtScale);
       if (eProj) this.projectiles.push(eProj);
 
       if (enemy.isAlive && !this.player.isDashing && Physics.checkCollision(this.player, enemy)) {
-        // Stomp check
         if (this.player.vy > 1 && this.player.y + this.player.height - 14 < enemy.y + enemy.height * 0.45) {
           this.player.vy = -8.5;
           this.registerHitOnEnemy(enemy, 2, 0);
@@ -472,7 +524,6 @@ export class GameEngine {
       }
     }
 
-    // Update Boss
     if (this.boss && this.boss.isAlive) {
       const bossProjs = this.boss.update(this.platforms, this.player.x, this.particleSystem, dtScale);
       this.projectiles.push(...bossProjs);
@@ -482,7 +533,6 @@ export class GameEngine {
       }
     }
 
-    // Update Collectibles
     for (const col of this.collectibles) {
       col.update(dtScale);
       if (!col.isCollected && Physics.checkCollision(this.player, col)) {
@@ -527,7 +577,6 @@ export class GameEngine {
       }
     }
 
-    // Checkpoints
     for (const cp of this.checkpoints) {
       if (!cp.activated && Physics.checkCollision(this.player, { x: cp.x - 16, y: cp.y - 20, width: 56, height: 74 })) {
         cp.activated = true;
@@ -538,12 +587,10 @@ export class GameEngine {
       }
     }
 
-    // Hazards
     for (const haz of this.hazards) {
       haz.update(this.player.x, this.player.y, dtScale);
       if (haz.isActive && Physics.checkCollision(this.player, haz)) {
         if (haz.type === 'lava') {
-          // Lava instantly drains remaining health for dramatic hazard threat
           this.stats.health = 0;
           this.handlePlayerDeath();
           break;
@@ -553,13 +600,11 @@ export class GameEngine {
       }
     }
 
-    // Pitfall below level floor
     if (this.player.y > this.levelData.height + 60) {
       this.stats.health = 0;
       this.handlePlayerDeath();
     }
 
-    // Exit Torii check
     const door = this.levelData.exitDoor;
     const bossDefeated = !this.boss || !this.boss.isAlive;
     if (bossDefeated && Physics.checkCollision(this.player, door)) {
@@ -571,7 +616,6 @@ export class GameEngine {
 
     this.particleSystem.update(dtScale);
 
-    // Sync HUD at ~20Hz to keep React renders light while cooldown rings stay smooth
     this.hudSyncCounter += dtScale;
     if (this.hudSyncCounter >= 3) {
       this.hudSyncCounter = 0;
@@ -600,51 +644,46 @@ export class GameEngine {
   private render() {
     const ctx = this.ctx;
     const { x: camX, y: camY } = this.camera.getRenderOffset();
-    const w = this.canvas.width;
-    const h = this.canvas.height;
+    const w = this.viewWidth;
+    const h = this.viewHeight;
+    const enableGlow = this.graphicsQuality !== 'low';
 
-    // 1. Atmospheric Parallax Backdrop
+    ctx.save();
+    ctx.setTransform(this.renderScale, 0, 0, this.renderScale, 0, 0);
+
     this.renderer.drawBackdrop(ctx, this.levelData.theme, camX, camY, w, h);
 
-    // 2. Checkpoints (Lanterns) & Exit Torii Gate
     for (const cp of this.checkpoints) {
       this.renderer.drawCheckpoint(ctx, cp.x, cp.y, cp.activated, camX, camY);
     }
     const bossLocked = Boolean(this.boss && this.boss.isAlive);
     this.renderer.drawExitTorii(ctx, this.levelData.exitDoor, bossLocked, camX, camY);
 
-    // 3. Silhouette Platforms
     this.renderer.drawPlatforms(ctx, this.platforms, this.levelData.theme, camX, camY, w);
 
-    // 4. Destructibles & Collectibles
     for (const dest of this.destructibles) {
       dest.draw(ctx, camX, camY);
     }
     for (const col of this.collectibles) {
       col.draw(ctx, camX, camY);
     }
-
-    // 5. Hazards
     for (const haz of this.hazards) {
       haz.draw(ctx, camX, camY);
     }
-
-    // 6. Enemies & Boss
     for (const enemy of this.enemies) {
       enemy.draw(ctx, camX, camY);
     }
     if (this.boss) {
-      this.boss.draw(ctx, camX, camY);
+      this.boss.draw(ctx, camX, camY, enableGlow);
     }
-
-    // 7. Projectiles, Kai, Combat Slash Arcs & Particles
     for (const proj of this.projectiles) {
       proj.draw(ctx, camX, camY);
     }
+
     this.player.draw(ctx, camX, camY);
     this.particleSystem.draw(ctx, camX, camY);
+    this.renderer.drawForegroundMotes(ctx, this.levelData.theme, this.graphicsQuality);
 
-    // 8. Foreground Drifting Weather Motes (leaves / snow / embers)
-    this.renderer.drawForegroundMotes(ctx, this.levelData.theme);
+    ctx.restore();
   }
 }

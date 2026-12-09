@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useEffect } from 'react';
 import { ArrowLeft, ArrowRight, ChevronUp, Sword, Disc, Zap } from 'lucide-react';
 import { InputManager, TouchAction } from '../game/InputManager';
 
@@ -15,23 +15,52 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   dashCooldownRatio,
   shurikenCooldownRatio,
 }) => {
+  const activePointersRef = useRef<Map<TouchAction, Set<number>>>(new Map());
+
+  useEffect(() => {
+    const pointersMap = activePointersRef.current;
+    return () => {
+      pointersMap.clear();
+      inputManager.resetTouch();
+    };
+  }, [inputManager]);
+
+  const setPointerActive = (action: TouchAction, pointerId: number, down: boolean) => {
+    let set = activePointersRef.current.get(action);
+    if (!set) {
+      set = new Set<number>();
+      activePointersRef.current.set(action, set);
+    }
+    if (down) {
+      set.add(pointerId);
+    } else {
+      set.delete(pointerId);
+    }
+    inputManager.setTouchButton(action, set.size > 0);
+  };
+
   const bindPointer = (action: TouchAction) => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
+      e.stopPropagation();
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {
         // Ignore if pointer capture unsupported
       }
-      inputManager.setTouchButton(action, true);
+      setPointerActive(action, e.pointerId, true);
     },
     onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
-      inputManager.setTouchButton(action, false);
+      e.stopPropagation();
+      setPointerActive(action, e.pointerId, false);
     },
     onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
-      inputManager.setTouchButton(action, false);
+      setPointerActive(action, e.pointerId, false);
+    },
+    onLostPointerCapture: (e: React.PointerEvent<HTMLButtonElement>) => {
+      setPointerActive(action, e.pointerId, false);
     },
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
@@ -62,7 +91,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
       {/* Right Thumb Cluster: Shuriken, Katana, Shadow Dash, Jump */}
       <div className="relative w-52 h-40 sm:w-56 sm:h-44 pointer-events-auto">
-        {/* Shuriken (Top-left of cluster) */}
         <button
           {...bindPointer('shuriken')}
           aria-label="Throw Shuriken"
@@ -77,7 +105,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           )}
         </button>
 
-        {/* Katana Slash (Bottom-left of cluster) */}
         <button
           {...bindPointer('attack')}
           aria-label="Katana Slash"
@@ -86,7 +113,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           <Sword className="w-7 h-7" />
         </button>
 
-        {/* Shadow Dash (Top-center/right) */}
         <button
           {...bindPointer('dash')}
           aria-label="Shadow Dash"
@@ -101,7 +127,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           )}
         </button>
 
-        {/* Jump (Bottom-right large primary thumb button) */}
         <button
           {...bindPointer('jump')}
           aria-label="Jump"

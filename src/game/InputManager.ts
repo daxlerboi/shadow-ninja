@@ -37,22 +37,34 @@ export class InputManager {
     dash: false,
   };
 
+  private handleKeyDown = (e: KeyboardEvent) => {
+    this.keys[e.code] = true;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      e.preventDefault();
+    }
+  };
+
+  private handleKeyUp = (e: KeyboardEvent) => {
+    this.keys[e.code] = false;
+  };
+
+  private handleBlur = () => {
+    this.keys = {};
+    this.resetTouch();
+  };
+
   constructor() {
-    window.addEventListener('keydown', (e) => {
-      this.keys[e.code] = true;
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-        e.preventDefault();
-      }
-    });
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleBlur);
+  }
 
-    window.addEventListener('keyup', (e) => {
-      this.keys[e.code] = false;
-    });
-
-    window.addEventListener('blur', () => {
-      this.keys = {};
-      this.resetTouch();
-    });
+  public dispose() {
+    window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleBlur);
+    this.keys = {};
+    this.resetTouch();
   }
 
   public resetTouch() {

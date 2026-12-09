@@ -17,6 +17,7 @@ export interface GameSettings {
   musicVolume: number;
   touchControlsOpacity: number;
   onScreenControls: boolean;
+  graphicsQuality: 'low' | 'medium' | 'high';
 }
 
 export interface UpgradeLevels {
@@ -127,6 +128,7 @@ export interface LevelRecord {
   coins: number;
   scrolls: number;
   crystals: number;
+  guardians: number;
   completed: boolean;
 }
 

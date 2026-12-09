@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Volume2, Sliders, Trash2 } from 'lucide-react';
+import { ArrowLeft, Volume2, Sliders, Trash2, Monitor } from 'lucide-react';
 import { GameSettings } from '../types/game';
 import { audioManager } from '../game/AudioManager';
 
@@ -94,6 +94,29 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({
           </div>
 
           <div className="h-[1px] bg-stone-800 my-1" />
+
+          {/* Graphics Quality */}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-semibold flex items-center gap-2">
+              <Monitor className="w-4 h-4 text-stone-400" />
+              Graphics Quality
+            </span>
+            <div className="flex items-center gap-1 p-1 bg-stone-950 border border-stone-800 rounded-lg">
+              {(['low', 'medium', 'high'] as const).map((q) => (
+                <button
+                  key={q}
+                  onClick={() => handleChange('graphicsQuality', q)}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md capitalize transition ${
+                    currentSettings.graphicsQuality === q
+                      ? 'bg-red-700 text-white'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="flex items-center justify-between">
             <span className="text-sm font-semibold">On-Screen Touch Controls</span>

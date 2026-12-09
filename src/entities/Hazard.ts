@@ -28,6 +28,14 @@ export class Hazard {
     this.moveRange = config.moveRange;
   }
 
+  public reset() {
+    this.x = this.baseX;
+    this.y = this.baseY;
+    this.icicleTriggered = false;
+    this.icicleVy = 0;
+    this.isActive = true;
+  }
+
   public update(playerX: number, playerY: number, dtScale: number = 1) {
     if (this.type === 'saw') {
       this.spin += 0.22 * dtScale;

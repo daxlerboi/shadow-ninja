@@ -4,6 +4,7 @@ import { ArrowRight, Map, Swords, ScrollText } from 'lucide-react';
 interface VictoryScreenProps {
   score: number;
   coins: number;
+  walletCoinsAdded: number;
   scrollsFound: number;
   totalScrolls: number;
   crystals: number;
@@ -16,6 +17,7 @@ interface VictoryScreenProps {
 export const VictoryScreen: React.FC<VictoryScreenProps> = ({
   score,
   coins,
+  walletCoinsAdded,
   scrollsFound,
   totalScrolls,
   crystals,
@@ -36,12 +38,14 @@ export const VictoryScreen: React.FC<VictoryScreenProps> = ({
 
         <div className="bg-stone-900/80 border border-stone-800 rounded-lg p-4 w-full flex flex-col gap-2.5 mb-6 text-sm">
           <div className="flex justify-between">
-            <span className="text-stone-400">Score</span>
+            <span className="text-stone-400">Run Score</span>
             <span className="font-mono-num font-bold text-stone-100">{score}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-stone-400">Coins Earned</span>
-            <span className="font-mono-num font-bold text-amber-400">+{coins}</span>
+            <span className="text-stone-400">Run Coins</span>
+            <span className="font-mono-num font-bold text-amber-400">
+              {coins} {walletCoinsAdded > 0 ? `(+${walletCoinsAdded} wallet)` : '(Best met)'}
+            </span>
           </div>
           <div className="flex justify-between">
             <span className="text-stone-400 flex items-center gap-1.5">

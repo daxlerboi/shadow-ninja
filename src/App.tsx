@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { GameScreen, SavedProgress, GameSettings, LevelData, PlayerStats, UpgradeLevels } from './types/game';
 import { SaveSystem } from './game/SaveSystem';
 import { InputManager } from './game/InputManager';
@@ -47,18 +47,49 @@ export default function App() {
     shurikenCooldownRatio: 0,
     comboCount: 0,
   });
-  const [victoryStats, setVictoryStats] = useState<PlayerStats | null>(null);
+  const [victoryInfo, setVictoryInfo] = useState<{ stats: PlayerStats; walletAdded: number } | null>(null);
   const [bossHealth, setBossHealth] = useState<{ current: number; max: number; name: string } | undefined>(undefined);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
+  const pendingStartRafRef = useRef<number | null>(null);
   const inputManagerRef = useRef<InputManager>(new InputManager());
 
   const hasSavedGame = useMemo(() => Object.keys(progress.levelScores).length > 0, [progress.levelScores]);
 
   useEffect(() => {
     audioManager.setVolumes(settings.masterVolume, settings.sfxVolume, settings.musicVolume);
+    if (engineRef.current) {
+      engineRef.current.setGraphicsQuality(settings.graphicsQuality);
+    }
   }, [settings]);
+
+  const stopActiveEngine = useCallback(() => {
+    if (pendingStartRafRef.current !== null) {
+      cancelAnimationFrame(pendingStartRafRef.current);
+      pendingStartRafRef.current = null;
+    }
+    if (engineRef.current) {
+      engineRef.current.stop();
+      engineRef.current = null;
+    }
+    inputManagerRef.current.resetTouch();
+  }, []);
+
+  // Auto-pause when tab/app goes to background on mobile or desktop
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.hidden && screen === 'playing') {
+        if (engineRef.current) {
+          engineRef.current.stop();
+        }
+        inputManagerRef.current.resetTouch();
+        setScreen('paused');
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [screen]);
 
   useEffect(() => {
     const checkOrientation = () => {
@@ -66,22 +97,15 @@ export default function App() {
     };
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
+    const inputMgr = inputManagerRef.current;
+
     return () => {
       window.removeEventListener('resize', checkOrientation);
-      if (engineRef.current) {
-        engineRef.current.stop();
-      }
+      stopActiveEngine();
+      inputMgr.dispose();
       audioManager.stopMusic();
     };
-  }, []);
-
-  const stopActiveEngine = () => {
-    if (engineRef.current) {
-      engineRef.current.stop();
-      engineRef.current = null;
-    }
-    inputManagerRef.current.resetTouch();
-  };
+  }, [stopActiveEngine]);
 
   const startLevel = (worldId: number, levelId: number, latestProgress: SavedProgress = progress) => {
     stopActiveEngine();
@@ -91,17 +115,20 @@ export default function App() {
     setCurrentWorldId(worldId);
     setCurrentLevelId(levelId);
     setActiveLevelData(levelData);
-    setVictoryStats(null);
+    setVictoryInfo(null);
     setBossHealth(undefined);
     setScreen('playing');
 
-    requestAnimationFrame(() => {
+    pendingStartRafRef.current = requestAnimationFrame(() => {
+      pendingStartRafRef.current = null;
       if (!canvasRef.current) return;
+
       const engine = new GameEngine(
         canvasRef.current,
         levelData,
         inputManagerRef.current,
         latestProgress.upgrades,
+        settings.graphicsQuality,
         () => {
           engine.stop();
           inputManagerRef.current.resetTouch();
@@ -115,7 +142,7 @@ export default function App() {
         (finalStats) => {
           engine.stop();
           inputManagerRef.current.resetTouch();
-          const updated = SaveSystem.recordLevelComplete(
+          const result = SaveSystem.recordLevelComplete(
             worldId,
             levelId,
             finalStats.score,
@@ -124,8 +151,8 @@ export default function App() {
             finalStats.crystalsCollected,
             finalStats.guardiansRescued
           );
-          setProgress(updated);
-          setVictoryStats(finalStats);
+          setProgress(result.progress);
+          setVictoryInfo({ stats: finalStats, walletAdded: result.coinsAddedToWallet });
           setScreen('victory');
         },
         (newStats, bHealth) => {
@@ -172,7 +199,6 @@ export default function App() {
 
   return (
     <div className="relative w-screen h-screen bg-[#050508] overflow-hidden select-none">
-      {/* Main Game Canvas */}
       <canvas
         ref={canvasRef}
         className={`absolute inset-0 w-full h-full block ${
@@ -180,7 +206,6 @@ export default function App() {
         }`}
       />
 
-      {/* In-Game HUD & Multi-Touch Controls */}
       {screen === 'playing' && (
         <>
           <GameHUD
@@ -211,7 +236,6 @@ export default function App() {
         </>
       )}
 
-      {/* Menus & Overlays */}
       {screen === 'menu' && (
         <MainMenu
           onStartGame={() => {
@@ -297,13 +321,14 @@ export default function App() {
         />
       )}
 
-      {screen === 'victory' && victoryStats && (
+      {screen === 'victory' && victoryInfo && (
         <VictoryScreen
-          score={victoryStats.score}
-          coins={victoryStats.coins}
-          scrollsFound={victoryStats.scrollsFound}
-          totalScrolls={victoryStats.totalScrolls}
-          crystals={victoryStats.crystalsCollected}
+          score={victoryInfo.stats.score}
+          coins={victoryInfo.stats.coins}
+          walletCoinsAdded={victoryInfo.walletAdded}
+          scrollsFound={victoryInfo.stats.scrollsFound}
+          totalScrolls={victoryInfo.stats.totalScrolls}
+          crystals={victoryInfo.stats.crystalsCollected}
           hasNextLevel={currentLevelId < 5 || currentWorldId < 5}
           onNextLevel={() => {
             if (currentLevelId < 5) {

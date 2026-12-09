@@ -53,23 +53,54 @@ export class Physics {
     entity.onIce = false;
     entity.standingPlatform = null;
 
-    // Horizontal movement & collision
-    entity.x += entity.vx * dtScale;
-    for (const plat of platforms) {
-      if (!plat.visible) continue;
-      if (this.checkCollision(entity, plat)) {
-        if (entity.vx > 0) {
-          entity.x = plat.x - entity.width;
-          entity.touchingRightWall = true;
-        } else if (entity.vx < 0) {
-          entity.x = plat.x + plat.width;
-          entity.touchingLeftWall = true;
+    // Sub-step high-speed motion (e.g. Shadow Dash or 30fps falls) so entities never tunnel through 18px bridges
+    const maxStepDist = Math.max(Math.abs(entity.vx * dtScale), Math.abs(entity.vy * dtScale));
+    const steps = Math.max(1, Math.min(4, Math.ceil(maxStepDist / 9)));
+    const subDt = dtScale / steps;
+
+    for (let s = 0; s < steps; s++) {
+      // Horizontal movement & collision
+      entity.x += entity.vx * subDt;
+      for (const plat of platforms) {
+        if (!plat.visible) continue;
+        if (this.checkCollision(entity, plat)) {
+          if (entity.vx > 0) {
+            entity.x = plat.x - entity.width;
+            entity.touchingRightWall = true;
+          } else if (entity.vx < 0) {
+            entity.x = plat.x + plat.width;
+            entity.touchingLeftWall = true;
+          }
+          entity.vx = 0;
         }
-        entity.vx = 0;
+      }
+
+      // Vertical movement & collision
+      entity.y += entity.vy * subDt;
+      for (const plat of platforms) {
+        if (!plat.visible) continue;
+        if (this.checkCollision(entity, plat)) {
+          if (entity.vy > 0) {
+            entity.y = plat.y - entity.height;
+            entity.vy = 0;
+            entity.isGrounded = true;
+            entity.standingPlatform = plat;
+            if (plat.type === 'ice') {
+              entity.onIce = true;
+            }
+            if (plat.type === 'falling' && plat.fallingState === 'idle') {
+              plat.fallingState = 'shaking';
+              plat.fallTimer = 28;
+            }
+          } else if (entity.vy < 0) {
+            entity.y = plat.y + plat.height;
+            entity.vy = 0;
+          }
+        }
       }
     }
 
-    // Check subtle wall proximity (1px) for reliable wall-slide even when velocity was clamped
+    // Check subtle wall proximity (2px) for reliable wall-slide
     if (!entity.touchingLeftWall || !entity.touchingRightWall) {
       for (const plat of platforms) {
         if (!plat.visible) continue;
@@ -80,30 +111,6 @@ export class Physics {
         }
         if (Math.abs(entity.x - (plat.x + plat.width)) <= 2) {
           entity.touchingLeftWall = true;
-        }
-      }
-    }
-
-    // Vertical movement & collision
-    entity.y += entity.vy * dtScale;
-    for (const plat of platforms) {
-      if (!plat.visible) continue;
-      if (this.checkCollision(entity, plat)) {
-        if (entity.vy > 0) {
-          entity.y = plat.y - entity.height;
-          entity.vy = 0;
-          entity.isGrounded = true;
-          entity.standingPlatform = plat;
-          if (plat.type === 'ice') {
-            entity.onIce = true;
-          }
-          if (plat.type === 'falling' && plat.fallingState === 'idle') {
-            plat.fallingState = 'shaking';
-            plat.fallTimer = 28;
-          }
-        } else if (entity.vy < 0) {
-          entity.y = plat.y + plat.height;
-          entity.vy = 0;
         }
       }
     }

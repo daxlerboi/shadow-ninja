@@ -143,6 +143,10 @@ export class Enemy implements PhysicsBody {
         this.facing = dx >= 0 ? 'right' : 'left';
         const speed = this.type === 'warrior' ? 2.8 : 2.5;
         this.vx = (this.facing === 'right' ? 1 : -1) * speed;
+        if (this.type === 'ninja' && this.isGrounded && dist < 130 && this.attackCooldown <= 0) {
+          this.vy = -7.5;
+          this.attackCooldown = 85;
+        }
       } else {
         this.patrol();
       }
@@ -312,6 +316,14 @@ export class Enemy implements PhysicsBody {
       ctx.fill();
       ctx.fillStyle = this.type === 'ice' ? '#38bdf8' : '#ef4444';
       ctx.fillRect(cx + dir * 2 - 2, ry + 6, 4, 2.5);
+    }
+
+    // Attack warning indicator "!" before cleave or shot
+    if (this.telegraphTimer > 0) {
+      ctx.fillStyle = '#ef4444';
+      ctx.font = 'bold 14px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('!', cx, ry - 12);
     }
 
     // Mini health bar above wounded enemy
