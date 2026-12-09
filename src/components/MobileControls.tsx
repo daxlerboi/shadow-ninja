@@ -67,7 +67,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
   return (
     <div
-      className="absolute inset-x-0 bottom-0 px-4 pb-4 sm:px-6 sm:pb-6 flex justify-between items-end pointer-events-none z-10 select-none"
+      className="mobile-controls absolute inset-x-0 bottom-0 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6 flex justify-between items-end pointer-events-none z-10 select-none"
       style={{ opacity }}
     >
       {/* Left Thumb Pad: Move Left / Right */}
