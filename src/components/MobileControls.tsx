@@ -1,76 +1,113 @@
 import React from 'react';
-import { ArrowLeft, ArrowRight, ChevronUp, Zap, Target } from 'lucide-react';
-import { InputManager } from '../game/InputManager';
+import { ArrowLeft, ArrowRight, ChevronUp, Sword, Disc, Zap } from 'lucide-react';
+import { InputManager, TouchAction } from '../game/InputManager';
 
 interface MobileControlsProps {
   inputManager: InputManager;
   opacity: number;
+  dashCooldownRatio: number;
+  shurikenCooldownRatio: number;
 }
 
-export const MobileControls: React.FC<MobileControlsProps> = ({ inputManager, opacity }) => {
+export const MobileControls: React.FC<MobileControlsProps> = ({
+  inputManager,
+  opacity,
+  dashCooldownRatio,
+  shurikenCooldownRatio,
+}) => {
+  const bindPointer = (action: TouchAction) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture unsupported
+      }
+      inputManager.setTouchButton(action, true);
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      inputManager.setTouchButton(action, false);
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      inputManager.setTouchButton(action, false);
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+
   return (
     <div
-      className="absolute inset-x-0 bottom-0 p-6 flex justify-between items-end pointer-events-none z-10 select-none"
+      className="absolute inset-x-0 bottom-0 px-4 pb-4 sm:px-6 sm:pb-6 flex justify-between items-end pointer-events-none z-10 select-none"
       style={{ opacity }}
     >
-      {/* Left side: Movement */}
-      <div className="flex gap-4 pointer-events-auto">
+      {/* Left Thumb Pad: Move Left / Right */}
+      <div className="flex gap-3 pointer-events-auto">
         <button
-          onTouchStart={() => inputManager.setTouchButton('left', true)}
-          onTouchEnd={() => inputManager.setTouchButton('left', false)}
-          onMouseDown={() => inputManager.setTouchButton('left', true)}
-          onMouseUp={() => inputManager.setTouchButton('left', false)}
-          onMouseLeave={() => inputManager.setTouchButton('left', false)}
-          className="w-16 h-16 rounded-2xl bg-slate-800/80 backdrop-blur border border-slate-700/80 flex items-center justify-center text-white active:bg-indigo-600 shadow-xl transition-transform active:scale-95"
+          {...bindPointer('left')}
+          aria-label="Move Left"
+          className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-black/55 border border-white/20 flex items-center justify-center text-stone-100 active:bg-red-800/75 active:scale-95 transition-transform touch-none"
         >
-          <ArrowLeft className="w-8 h-8" />
+          <ArrowLeft className="w-7 h-7" />
         </button>
 
         <button
-          onTouchStart={() => inputManager.setTouchButton('right', true)}
-          onTouchEnd={() => inputManager.setTouchButton('right', false)}
-          onMouseDown={() => inputManager.setTouchButton('right', true)}
-          onMouseUp={() => inputManager.setTouchButton('right', false)}
-          onMouseLeave={() => inputManager.setTouchButton('right', false)}
-          className="w-16 h-16 rounded-2xl bg-slate-800/80 backdrop-blur border border-slate-700/80 flex items-center justify-center text-white active:bg-indigo-600 shadow-xl transition-transform active:scale-95"
+          {...bindPointer('right')}
+          aria-label="Move Right"
+          className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-black/55 border border-white/20 flex items-center justify-center text-stone-100 active:bg-red-800/75 active:scale-95 transition-transform touch-none"
         >
-          <ArrowRight className="w-8 h-8" />
+          <ArrowRight className="w-7 h-7" />
         </button>
       </div>
 
-      {/* Right side: Actions (Jump, Attack, Shuriken) */}
-      <div className="flex items-end gap-3 pointer-events-auto">
+      {/* Right Thumb Cluster: Shuriken, Katana, Shadow Dash, Jump */}
+      <div className="relative w-52 h-40 sm:w-56 sm:h-44 pointer-events-auto">
+        {/* Shuriken (Top-left of cluster) */}
         <button
-          onTouchStart={() => inputManager.setTouchButton('shuriken', true)}
-          onTouchEnd={() => inputManager.setTouchButton('shuriken', false)}
-          onMouseDown={() => inputManager.setTouchButton('shuriken', true)}
-          onMouseUp={() => inputManager.setTouchButton('shuriken', false)}
-          onMouseLeave={() => inputManager.setTouchButton('shuriken', false)}
-          className="w-14 h-14 rounded-2xl bg-sky-900/80 backdrop-blur border border-sky-700/80 flex items-center justify-center text-sky-200 active:bg-sky-700 shadow-xl transition-transform active:scale-95 mb-6"
+          {...bindPointer('shuriken')}
+          aria-label="Throw Shuriken"
+          className="absolute left-0 bottom-16 w-14 h-14 rounded-full bg-black/60 border border-sky-400/40 flex items-center justify-center text-sky-200 active:bg-sky-700/80 active:scale-95 transition-transform overflow-hidden touch-none"
         >
-          <Target className="w-6 h-6" />
+          <Disc className="w-6 h-6" />
+          {shurikenCooldownRatio > 0 && (
+            <div
+              className="absolute inset-x-0 bottom-0 bg-black/70 pointer-events-none"
+              style={{ height: `${Math.min(100, shurikenCooldownRatio * 100)}%` }}
+            />
+          )}
         </button>
 
+        {/* Katana Slash (Bottom-left of cluster) */}
         <button
-          onTouchStart={() => inputManager.setTouchButton('attack', true)}
-          onTouchEnd={() => inputManager.setTouchButton('attack', false)}
-          onMouseDown={() => inputManager.setTouchButton('attack', true)}
-          onMouseUp={() => inputManager.setTouchButton('attack', false)}
-          onMouseLeave={() => inputManager.setTouchButton('attack', false)}
-          className="w-16 h-16 rounded-2xl bg-red-900/80 backdrop-blur border border-red-700/80 flex items-center justify-center text-red-200 active:bg-red-700 shadow-xl transition-transform active:scale-95 mb-2"
+          {...bindPointer('attack')}
+          aria-label="Katana Slash"
+          className="absolute left-12 bottom-0 w-16 h-16 rounded-full bg-black/60 border border-amber-400/50 flex items-center justify-center text-amber-200 active:bg-amber-700/80 active:scale-95 transition-transform touch-none"
         >
-          <Zap className="w-7 h-7" />
+          <Sword className="w-7 h-7" />
         </button>
 
+        {/* Shadow Dash (Top-center/right) */}
         <button
-          onTouchStart={() => inputManager.setTouchButton('jump', true)}
-          onTouchEnd={() => inputManager.setTouchButton('jump', false)}
-          onMouseDown={() => inputManager.setTouchButton('jump', true)}
-          onMouseUp={() => inputManager.setTouchButton('jump', false)}
-          onMouseLeave={() => inputManager.setTouchButton('jump', false)}
-          className="w-20 h-20 rounded-2xl bg-amber-600/90 backdrop-blur border border-amber-500/80 flex items-center justify-center text-slate-950 active:bg-amber-500 shadow-xl transition-transform active:scale-95"
+          {...bindPointer('dash')}
+          aria-label="Shadow Dash"
+          className="absolute right-18 bottom-20 w-14 h-14 rounded-full bg-red-950/75 border border-red-500/60 flex items-center justify-center text-red-200 active:bg-red-700 active:scale-95 transition-transform overflow-hidden touch-none"
         >
-          <ChevronUp className="w-10 h-10 stroke-[3]" />
+          <Zap className="w-6 h-6" />
+          {dashCooldownRatio > 0 && (
+            <div
+              className="absolute inset-x-0 bottom-0 bg-black/75 pointer-events-none"
+              style={{ height: `${Math.min(100, dashCooldownRatio * 100)}%` }}
+            />
+          )}
+        </button>
+
+        {/* Jump (Bottom-right large primary thumb button) */}
+        <button
+          {...bindPointer('jump')}
+          aria-label="Jump"
+          className="absolute right-0 bottom-1 w-20 h-20 rounded-full bg-red-800/75 border border-red-400/60 flex items-center justify-center text-white active:bg-red-600 active:scale-95 transition-transform shadow-[0_0_18px_rgba(185,28,28,0.4)] touch-none"
+        >
+          <ChevronUp className="w-9 h-9 stroke-[2.8]" />
         </button>
       </div>
     </div>

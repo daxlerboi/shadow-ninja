@@ -1,8 +1,35 @@
+import { PlatformConfig } from '../types/game';
+
 export interface AABB {
   x: number;
   y: number;
   width: number;
   height: number;
+}
+
+export interface PlatformInstance extends AABB {
+  type: PlatformConfig['type'];
+  baseX: number;
+  baseY: number;
+  dx: number;
+  dy: number;
+  moveRange?: PlatformConfig['moveRange'];
+  phase: number;
+  visible: boolean;
+  fallingState: 'idle' | 'shaking' | 'fallen';
+  fallTimer: number;
+  shakeX: number;
+  cycleTimer: number;
+}
+
+export interface PhysicsBody extends AABB {
+  vx: number;
+  vy: number;
+  isGrounded: boolean;
+  touchingLeftWall?: boolean;
+  touchingRightWall?: boolean;
+  onIce?: boolean;
+  standingPlatform?: PlatformInstance | null;
 }
 
 export class Physics {
@@ -16,35 +43,65 @@ export class Physics {
   }
 
   public static resolveCollisions(
-    entity: { x: number; y: number; width: number; height: number; vx: number; vy: number; isGrounded: boolean },
-    platforms: AABB[]
+    entity: PhysicsBody,
+    platforms: PlatformInstance[],
+    dtScale: number = 1
   ) {
     entity.isGrounded = false;
+    entity.touchingLeftWall = false;
+    entity.touchingRightWall = false;
+    entity.onIce = false;
+    entity.standingPlatform = null;
 
     // Horizontal movement & collision
-    entity.x += entity.vx;
+    entity.x += entity.vx * dtScale;
     for (const plat of platforms) {
+      if (!plat.visible) continue;
       if (this.checkCollision(entity, plat)) {
         if (entity.vx > 0) {
           entity.x = plat.x - entity.width;
+          entity.touchingRightWall = true;
         } else if (entity.vx < 0) {
           entity.x = plat.x + plat.width;
+          entity.touchingLeftWall = true;
         }
         entity.vx = 0;
       }
     }
 
+    // Check subtle wall proximity (1px) for reliable wall-slide even when velocity was clamped
+    if (!entity.touchingLeftWall || !entity.touchingRightWall) {
+      for (const plat of platforms) {
+        if (!plat.visible) continue;
+        const overlapY = entity.y + entity.height > plat.y + 6 && entity.y < plat.y + plat.height - 6;
+        if (!overlapY) continue;
+        if (Math.abs(entity.x + entity.width - plat.x) <= 2) {
+          entity.touchingRightWall = true;
+        }
+        if (Math.abs(entity.x - (plat.x + plat.width)) <= 2) {
+          entity.touchingLeftWall = true;
+        }
+      }
+    }
+
     // Vertical movement & collision
-    entity.y += entity.vy;
+    entity.y += entity.vy * dtScale;
     for (const plat of platforms) {
+      if (!plat.visible) continue;
       if (this.checkCollision(entity, plat)) {
         if (entity.vy > 0) {
-          // Landing on top
           entity.y = plat.y - entity.height;
           entity.vy = 0;
           entity.isGrounded = true;
+          entity.standingPlatform = plat;
+          if (plat.type === 'ice') {
+            entity.onIce = true;
+          }
+          if (plat.type === 'falling' && plat.fallingState === 'idle') {
+            plat.fallingState = 'shaking';
+            plat.fallTimer = 28;
+          }
         } else if (entity.vy < 0) {
-          // Hitting ceiling
           entity.y = plat.y + plat.height;
           entity.vy = 0;
         }

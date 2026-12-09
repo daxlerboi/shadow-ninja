@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
-import { GameScreen, SavedProgress, GameSettings, LevelData, PlayerStats } from './types/game';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { GameScreen, SavedProgress, GameSettings, LevelData, PlayerStats, UpgradeLevels } from './types/game';
 import { SaveSystem } from './game/SaveSystem';
 import { InputManager } from './game/InputManager';
 import { LevelGenerator } from './levels/levelGenerator';
@@ -13,82 +13,137 @@ import { audioManager } from './game/AudioManager';
 
 import { MainMenu } from './components/MainMenu';
 import { LevelSelector } from './components/LevelSelector';
+import { UpgradesMenu } from './components/UpgradesMenu';
 import { GameHUD } from './components/GameHUD';
 import { MobileControls } from './components/MobileControls';
 import { PauseMenu } from './components/PauseMenu';
 import { SettingsMenu } from './components/SettingsMenu';
+import { CreditsModal } from './components/CreditsModal';
 import { GameOver } from './components/GameOver';
 import { VictoryScreen } from './components/VictoryScreen';
 
 export default function App() {
   const [screen, setScreen] = useState<GameScreen>('menu');
-  const [progress, setProgress] = useState<SavedProgress>(SaveSystem.loadProgress());
-  const [settings, setSettings] = useState<GameSettings>(SaveSystem.loadSettings());
+  const [returnScreen, setReturnScreen] = useState<GameScreen>('menu');
+  const [progress, setProgress] = useState<SavedProgress>(() => SaveSystem.loadProgress());
+  const [settings, setSettings] = useState<GameSettings>(() => SaveSystem.loadSettings());
   const [currentWorldId, setCurrentWorldId] = useState<number>(1);
   const [currentLevelId, setCurrentLevelId] = useState<number>(1);
+  const [activeLevelData, setActiveLevelData] = useState<LevelData>(() => LevelGenerator.getLevel(1, 1));
+  const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(false);
+  const [dismissRotateHint, setDismissRotateHint] = useState<boolean>(false);
+
   const [stats, setStats] = useState<PlayerStats>({
     health: 3,
     maxHealth: 3,
     lives: 3,
     score: 0,
     coins: 0,
+    scrollsFound: 0,
+    totalScrolls: 3,
     crystalsCollected: 0,
+    guardiansRescued: 0,
+    dashCooldownRatio: 0,
+    shurikenCooldownRatio: 0,
+    comboCount: 0,
   });
+  const [victoryStats, setVictoryStats] = useState<PlayerStats | null>(null);
   const [bossHealth, setBossHealth] = useState<{ current: number; max: number; name: string } | undefined>(undefined);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const inputManagerRef = useRef<InputManager>(new InputManager());
 
+  const hasSavedGame = useMemo(() => Object.keys(progress.levelScores).length > 0, [progress.levelScores]);
+
   useEffect(() => {
     audioManager.setVolumes(settings.masterVolume, settings.sfxVolume, settings.musicVolume);
   }, [settings]);
 
-  // Start Level handler
-  const startLevel = (worldId: number, levelId: number) => {
+  useEffect(() => {
+    const checkOrientation = () => {
+      setIsPortraitMobile(window.innerWidth < 640 && window.innerHeight > window.innerWidth);
+    };
+    checkOrientation();
+    window.addEventListener('resize', checkOrientation);
+    return () => {
+      window.removeEventListener('resize', checkOrientation);
+      if (engineRef.current) {
+        engineRef.current.stop();
+      }
+      audioManager.stopMusic();
+    };
+  }, []);
+
+  const stopActiveEngine = () => {
+    if (engineRef.current) {
+      engineRef.current.stop();
+      engineRef.current = null;
+    }
+    inputManagerRef.current.resetTouch();
+  };
+
+  const startLevel = (worldId: number, levelId: number, latestProgress: SavedProgress = progress) => {
+    stopActiveEngine();
+    audioManager.startMusic();
+
+    const levelData = LevelGenerator.getLevel(worldId, levelId);
     setCurrentWorldId(worldId);
     setCurrentLevelId(levelId);
+    setActiveLevelData(levelData);
+    setVictoryStats(null);
+    setBossHealth(undefined);
     setScreen('playing');
 
-    setTimeout(() => {
-      if (canvasRef.current) {
-        if (engineRef.current) {
-          engineRef.current.stop();
+    requestAnimationFrame(() => {
+      if (!canvasRef.current) return;
+      const engine = new GameEngine(
+        canvasRef.current,
+        levelData,
+        inputManagerRef.current,
+        latestProgress.upgrades,
+        () => {
+          engine.stop();
+          inputManagerRef.current.resetTouch();
+          setScreen('paused');
+        },
+        () => {
+          engine.stop();
+          inputManagerRef.current.resetTouch();
+          setScreen('gameOver');
+        },
+        (finalStats) => {
+          engine.stop();
+          inputManagerRef.current.resetTouch();
+          const updated = SaveSystem.recordLevelComplete(
+            worldId,
+            levelId,
+            finalStats.score,
+            finalStats.coins,
+            finalStats.scrollsFound,
+            finalStats.crystalsCollected,
+            finalStats.guardiansRescued
+          );
+          setProgress(updated);
+          setVictoryStats(finalStats);
+          setScreen('victory');
+        },
+        (newStats, bHealth) => {
+          setStats(newStats);
+          setBossHealth(bHealth);
         }
+      );
 
-        const levelData = LevelGenerator.getLevel(worldId, levelId);
-        const engine = new GameEngine(
-          canvasRef.current,
-          levelData,
-          inputManagerRef.current,
-          () => {
-            // On Game Over
-            engine.stop();
-            setScreen('gameOver');
-          },
-          () => {
-            // On Victory
-            engine.stop();
-            const updated = SaveSystem.recordLevelComplete(worldId, levelId, stats.score, stats.coins, stats.crystalsCollected);
-            setProgress(updated);
-            setScreen('victory');
-          },
-          (newStats, bHealth) => {
-            setStats({ ...newStats });
-            setBossHealth(bHealth);
-          }
-        );
-
-        engine.start();
-        engineRef.current = engine;
-      }
-    }, 50);
+      engine.start();
+      engineRef.current = engine;
+    });
   };
 
   const handlePause = () => {
     if (engineRef.current) {
       engineRef.current.stop();
     }
+    inputManagerRef.current.resetTouch();
     setScreen('paused');
   };
 
@@ -103,34 +158,63 @@ export default function App() {
     startLevel(currentWorldId, currentLevelId);
   };
 
+  const handleReturnMenu = () => {
+    stopActiveEngine();
+    setScreen('menu');
+  };
+
+  const handleUpgrade = (key: keyof UpgradeLevels) => {
+    const res = SaveSystem.purchaseUpgrade(key);
+    if (res.success) {
+      setProgress(res.progress);
+    }
+  };
+
   return (
-    <div className="relative w-screen h-screen bg-slate-950 overflow-hidden font-sans select-none">
-      {/* Game Canvas */}
+    <div className="relative w-screen h-screen bg-[#050508] overflow-hidden select-none">
+      {/* Main Game Canvas */}
       <canvas
         ref={canvasRef}
-        className={`absolute inset-0 w-full h-full block ${screen !== 'playing' ? 'filter blur-sm brightness-50' : ''}`}
+        className={`absolute inset-0 w-full h-full block ${
+          screen !== 'playing' && screen !== 'menu' ? 'filter blur-sm brightness-50' : ''
+        }`}
       />
 
-      {/* In-Game HUD & Controls during playing */}
+      {/* In-Game HUD & Multi-Touch Controls */}
       {screen === 'playing' && (
         <>
           <GameHUD
             stats={stats}
-            levelData={LevelGenerator.getLevel(currentWorldId, currentLevelId)}
+            levelData={activeLevelData}
             onPause={handlePause}
             bossHealth={bossHealth}
           />
+          {isPortraitMobile && !dismissRotateHint && (
+            <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 bg-black/80 border border-amber-500/40 px-3 py-1.5 rounded-md flex items-center gap-3 text-xs text-stone-200 whitespace-nowrap">
+              <span>Rotate to landscape for best controls</span>
+              <button
+                onClick={() => setDismissRotateHint(true)}
+                className="text-amber-400 font-bold"
+              >
+                OK
+              </button>
+            </div>
+          )}
           {settings.onScreenControls && (
-            <MobileControls inputManager={inputManagerRef.current} opacity={settings.touchControlsOpacity} />
+            <MobileControls
+              inputManager={inputManagerRef.current}
+              opacity={settings.touchControlsOpacity}
+              dashCooldownRatio={stats.dashCooldownRatio}
+              shurikenCooldownRatio={stats.shurikenCooldownRatio}
+            />
           )}
         </>
       )}
 
-      {/* Menus and Overlays */}
+      {/* Menus & Overlays */}
       {screen === 'menu' && (
         <MainMenu
           onStartGame={() => {
-            // Start at highest unlocked level
             let wId = 1;
             let lId = 1;
             for (let w = 5; w >= 1; w--) {
@@ -143,8 +227,18 @@ export default function App() {
             startLevel(wId, lId);
           }}
           onOpenLevelSelect={() => setScreen('levelSelect')}
-          onOpenSettings={() => setScreen('settings')}
-          hasSavedGame={Object.keys(progress.levelScores).length > 0}
+          onOpenUpgrades={() => {
+            setReturnScreen('menu');
+            setScreen('upgrades');
+          }}
+          onOpenSettings={() => {
+            setReturnScreen('menu');
+            setScreen('settings');
+          }}
+          onOpenCredits={() => setScreen('credits')}
+          hasSavedGame={hasSavedGame}
+          totalCoins={progress.totalCoins}
+          crystalsCollected={progress.crystalsCollected}
         />
       )}
 
@@ -156,6 +250,14 @@ export default function App() {
         />
       )}
 
+      {screen === 'upgrades' && (
+        <UpgradesMenu
+          progress={progress}
+          onUpgrade={handleUpgrade}
+          onBack={() => setScreen(returnScreen)}
+        />
+      )}
+
       {screen === 'settings' && (
         <SettingsMenu
           settings={settings}
@@ -163,31 +265,45 @@ export default function App() {
             setSettings(newSettings);
             SaveSystem.saveSettings(newSettings);
           }}
-          onBack={() => setScreen(engineRef.current ? 'paused' : 'menu')}
+          onResetProgress={() => {
+            const fresh = SaveSystem.resetProgress();
+            setProgress(fresh);
+          }}
+          onBack={() => setScreen(returnScreen)}
         />
       )}
+
+      {screen === 'credits' && <CreditsModal onBack={() => setScreen('menu')} />}
 
       {screen === 'paused' && (
         <PauseMenu
           onResume={handleResume}
           onRestart={handleRestart}
-          onOpenSettings={() => setScreen('settings')}
-          onReturnMenu={() => setScreen('menu')}
+          onOpenSettings={() => {
+            setReturnScreen('paused');
+            setScreen('settings');
+          }}
+          onReturnMenu={handleReturnMenu}
         />
       )}
 
       {screen === 'gameOver' && (
         <GameOver
           onRetry={handleRestart}
-          onLevelSelect={() => setScreen('levelSelect')}
+          onLevelSelect={() => {
+            stopActiveEngine();
+            setScreen('levelSelect');
+          }}
         />
       )}
 
-      {screen === 'victory' && (
+      {screen === 'victory' && victoryStats && (
         <VictoryScreen
-          score={stats.score}
-          coins={stats.coins}
-          crystals={stats.crystalsCollected}
+          score={victoryStats.score}
+          coins={victoryStats.coins}
+          scrollsFound={victoryStats.scrollsFound}
+          totalScrolls={victoryStats.totalScrolls}
+          crystals={victoryStats.crystalsCollected}
           hasNextLevel={currentLevelId < 5 || currentWorldId < 5}
           onNextLevel={() => {
             if (currentLevelId < 5) {
@@ -196,7 +312,14 @@ export default function App() {
               startLevel(currentWorldId + 1, 1);
             }
           }}
-          onLevelSelect={() => setScreen('levelSelect')}
+          onOpenDojo={() => {
+            setReturnScreen('victory');
+            setScreen('upgrades');
+          }}
+          onLevelSelect={() => {
+            stopActiveEngine();
+            setScreen('levelSelect');
+          }}
         />
       )}
     </div>

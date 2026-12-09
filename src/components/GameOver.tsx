@@ -8,24 +8,30 @@ interface GameOverProps {
 
 export const GameOver: React.FC<GameOverProps> = ({ onRetry, onLevelSelect }) => {
   return (
-    <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center text-white select-none z-30">
-      <div className="bg-slate-900 border border-red-900/60 p-8 rounded-3xl shadow-2xl flex flex-col items-center max-w-sm w-full mx-4">
-        <h2 className="text-4xl font-black mb-2 text-red-500 tracking-wider">GAME OVER</h2>
-        <p className="text-slate-400 text-sm mb-8 text-center">Kai fell in battle against the shadows...</p>
+    <div className="absolute inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center text-stone-100 select-none z-30 p-4">
+      <div className="bg-stone-950 border border-red-900/60 p-8 rounded-xl shadow-2xl flex flex-col items-center max-w-xs w-full">
+        <h2 className="font-display text-3xl font-black mb-2 text-red-500 tracking-wider">
+          Fallen in Shadow
+        </h2>
+        <p className="text-stone-400 text-xs mb-7 text-center">
+          Kai succumbed to the darkness. Rise again and sharpen your blade.
+        </p>
 
         <div className="flex flex-col gap-3 w-full">
           <button
             onClick={onRetry}
-            className="flex items-center justify-center gap-3 bg-red-600 hover:bg-red-500 text-white font-black py-4 px-6 rounded-xl transition shadow-[0_0_20px_rgba(239,68,68,0.4)] active:scale-95"
+            className="flex items-center justify-center gap-2.5 bg-red-700 hover:bg-red-600 text-white font-bold py-3.5 px-6 rounded-lg transition active:scale-95 whitespace-nowrap"
           >
-            <RotateCcw className="w-5 h-5" /> RETRY LEVEL
+            <RotateCcw className="w-4 h-4" />
+            <span>Retry Stage</span>
           </button>
 
           <button
             onClick={onLevelSelect}
-            className="flex items-center justify-center gap-3 bg-slate-800 hover:bg-slate-700 text-white font-bold py-3.5 px-6 rounded-xl transition shadow-lg active:scale-95"
+            className="flex items-center justify-center gap-2.5 bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-200 font-semibold py-3 px-6 rounded-lg transition active:scale-95 whitespace-nowrap"
           >
-            <Map className="w-5 h-5" /> LEVEL SELECT
+            <Map className="w-4 h-4" />
+            <span>Stage Select</span>
           </button>
         </div>
       </div>

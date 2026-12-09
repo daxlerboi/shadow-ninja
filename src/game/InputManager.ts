@@ -5,27 +5,36 @@ export interface InputState {
   down: boolean;
   jump: boolean;
   jumpPressed: boolean;
+  jumpReleased: boolean;
   attack: boolean;
   attackPressed: boolean;
   shuriken: boolean;
   shurikenPressed: boolean;
-  pause: boolean;
+  dash: boolean;
+  dashPressed: boolean;
+  pausePressed: boolean;
 }
+
+export type TouchAction = 'left' | 'right' | 'jump' | 'attack' | 'shuriken' | 'dash';
 
 export class InputManager {
   private keys: { [key: string]: boolean } = {};
   private prevKeys: { [key: string]: boolean } = {};
-  private touchState = {
+  private touchState: Record<TouchAction, boolean> = {
     left: false,
     right: false,
     jump: false,
     attack: false,
     shuriken: false,
+    dash: false,
   };
-  private prevTouchState = {
+  private prevTouchState: Record<TouchAction, boolean> = {
+    left: false,
+    right: false,
     jump: false,
     attack: false,
     shuriken: false,
+    dash: false,
   };
 
   constructor() {
@@ -39,19 +48,26 @@ export class InputManager {
     window.addEventListener('keyup', (e) => {
       this.keys[e.code] = false;
     });
+
+    window.addEventListener('blur', () => {
+      this.keys = {};
+      this.resetTouch();
+    });
   }
 
-  public setTouchButton(action: 'left' | 'right' | 'jump' | 'attack' | 'shuriken', isDown: boolean) {
-    this.touchState[action] = isDown;
-  }
-
-  public update() {
-    this.prevKeys = { ...this.keys };
-    this.prevTouchState = {
-      jump: this.touchState.jump,
-      attack: this.touchState.attack,
-      shuriken: this.touchState.shuriken,
+  public resetTouch() {
+    this.touchState = {
+      left: false,
+      right: false,
+      jump: false,
+      attack: false,
+      shuriken: false,
+      dash: false,
     };
+  }
+
+  public setTouchButton(action: TouchAction, isDown: boolean) {
+    this.touchState[action] = isDown;
   }
 
   public getState(): InputState {
@@ -66,7 +82,9 @@ export class InputManager {
     const jumpKey = isKeyDown('Space') || isKeyDown('KeyW') || isKeyDown('ArrowUp');
     const wasJumpKey = wasKeyDown('Space') || wasKeyDown('KeyW') || wasKeyDown('ArrowUp');
     const jump = jumpKey || this.touchState.jump;
-    const jumpPressed = (jumpKey && !wasJumpKey) || (this.touchState.jump && !this.prevTouchState.jump);
+    const wasJump = wasJumpKey || this.prevTouchState.jump;
+    const jumpPressed = jump && !wasJump;
+    const jumpReleased = !jump && wasJump;
 
     const attackKey = isKeyDown('KeyJ');
     const wasAttackKey = wasKeyDown('KeyJ');
@@ -78,7 +96,14 @@ export class InputManager {
     const shuriken = shurikenKey || this.touchState.shuriken;
     const shurikenPressed = (shurikenKey && !wasShurikenKey) || (this.touchState.shuriken && !this.prevTouchState.shuriken);
 
-    const pause = isKeyDown('Escape') || isKeyDown('KeyP');
+    const dashKey = isKeyDown('KeyL') || isKeyDown('ShiftLeft') || isKeyDown('ShiftRight');
+    const wasDashKey = wasKeyDown('KeyL') || wasKeyDown('ShiftLeft') || wasKeyDown('ShiftRight');
+    const dash = dashKey || this.touchState.dash;
+    const dashPressed = (dashKey && !wasDashKey) || (this.touchState.dash && !this.prevTouchState.dash);
+
+    const pauseKey = isKeyDown('Escape') || isKeyDown('KeyP');
+    const wasPauseKey = wasKeyDown('Escape') || wasKeyDown('KeyP');
+    const pausePressed = pauseKey && !wasPauseKey;
 
     return {
       left,
@@ -87,11 +112,19 @@ export class InputManager {
       down,
       jump,
       jumpPressed,
+      jumpReleased,
       attack,
       attackPressed,
       shuriken,
       shurikenPressed,
-      pause,
+      dash,
+      dashPressed,
+      pausePressed,
     };
+  }
+
+  public commitFrame() {
+    this.prevKeys = { ...this.keys };
+    this.prevTouchState = { ...this.touchState };
   }
 }

@@ -1,69 +1,125 @@
 import React from 'react';
-import { Play, Map, Settings, Award } from 'lucide-react';
+import { Play, Map, Swords, Settings, BookOpen } from 'lucide-react';
+import { MenuBackdropCanvas } from './MenuBackdropCanvas';
 import { audioManager } from '../game/AudioManager';
 
 interface MainMenuProps {
   onStartGame: () => void;
   onOpenLevelSelect: () => void;
+  onOpenUpgrades: () => void;
   onOpenSettings: () => void;
+  onOpenCredits: () => void;
   hasSavedGame: boolean;
+  totalCoins: number;
+  crystalsCollected: number;
 }
 
 export const MainMenu: React.FC<MainMenuProps> = ({
   onStartGame,
   onOpenLevelSelect,
+  onOpenUpgrades,
   onOpenSettings,
+  onOpenCredits,
   hasSavedGame,
+  totalCoins,
+  crystalsCollected,
 }) => {
   return (
-    <div className="absolute inset-0 bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 flex flex-col items-center justify-center text-white select-none overflow-hidden z-20">
-      {/* Background ambient glowing moon & parallax stars */}
-      <div className="absolute w-64 h-64 bg-amber-500/10 rounded-full blur-3xl top-12 left-1/2 -translate-x-1/2 pointer-events-none" />
-      <div className="absolute inset-0 opacity-20 bg-[radial-gradient(#38bdf8_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
+    <div className="absolute inset-0 bg-[#050508] flex items-center text-stone-100 select-none overflow-hidden z-20">
+      <MenuBackdropCanvas />
+      {/* Contrast scrim on left for clear title typography */}
+      <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/45 to-transparent pointer-events-none" />
 
-      <div className="relative z-10 flex flex-col items-center max-w-md w-full px-6">
-        <div className="mb-2 text-amber-400 font-bold tracking-widest uppercase text-xs">Shadow Kingdom Chronicles</div>
-        <h1 className="text-5xl md:text-6xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-600 mb-2 text-center drop-shadow-[0_5px_15px_rgba(245,158,11,0.4)]">
-          SHADOW NINJA
-        </h1>
-        <p className="text-slate-400 text-sm mb-10 text-center">
-          Defeat the Shadow Lord, rescue the guardians, and recover the 5 Sacred Crystals!
-        </p>
-
-        <div className="flex flex-col gap-4 w-full">
+      <div className="relative z-10 w-full max-w-5xl mx-auto px-6 md:px-12 py-8 flex flex-col justify-between h-full max-h-[680px]">
+        {/* Top quiet metadata bar */}
+        <div className="flex items-center justify-between text-xs text-stone-400">
+          <div className="flex items-center gap-3">
+            <span>5 Worlds</span>
+            <span aria-hidden="true">·</span>
+            <span>25 Stages</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-num text-amber-400">{totalCoins} Coins</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-num text-purple-300">{crystalsCollected}/5 Crystals</span>
+          </div>
           <button
-            onClick={() => {
-              audioManager.startMusic();
-              onStartGame();
-            }}
-            className="flex items-center justify-center gap-3 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-950 font-black py-4 px-8 rounded-xl shadow-[0_0_20px_rgba(245,158,11,0.5)] transition-all transform active:scale-95 text-lg"
+            onClick={onOpenCredits}
+            className="flex items-center gap-1.5 text-stone-400 hover:text-stone-100 transition-colors py-1 px-2 whitespace-nowrap shrink-0"
           >
-            <Play className="w-6 h-6 fill-current" />
-            {hasSavedGame ? 'CONTINUE ADVENTURE' : 'NEW GAME'}
-          </button>
-
-          <button
-            onClick={() => {
-              audioManager.startMusic();
-              onOpenLevelSelect();
-            }}
-            className="flex items-center justify-center gap-3 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-white font-bold py-3.5 px-8 rounded-xl transition-all transform active:scale-95 shadow-lg"
-          >
-            <Map className="w-5 h-5 text-indigo-400" />
-            SELECT LEVEL
-          </button>
-
-          <button
-            onClick={onOpenSettings}
-            className="flex items-center justify-center gap-3 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-white font-bold py-3.5 px-8 rounded-xl transition-all transform active:scale-95 shadow-lg"
-          >
-            <Settings className="w-5 h-5 text-slate-400" />
-            SETTINGS
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Story &amp; Credits</span>
           </button>
         </div>
 
-        <div className="mt-12 text-xs text-slate-500 text-center">
-          Optimized for Mobile Touch & Desktop Keyboard
+        {/* Center Title & Action Stack */}
+        <div className="max-w-md my-auto">
+          <p className="text-xs font-semibold tracking-widest text-red-400 mb-2">
+            Chronicles of Kai
+          </p>
+          <h1 className="font-display text-5xl sm:text-6xl font-black tracking-wide text-stone-50 leading-none mb-4">
+            SHADOW NINJA
+          </h1>
+          <p className="text-sm text-stone-300 leading-relaxed mb-8">
+            Slice through darkness with katana and shadow dash. Climb sheer cliffs, uncover hidden scrolls, and reclaim the five Sacred Crystals from the Shadow Lord.
+          </p>
+
+          <div className="flex flex-col gap-3 max-w-xs">
+            <button
+              onClick={() => {
+                audioManager.startMusic();
+                onStartGame();
+              }}
+              className="flex items-center justify-center gap-3 bg-red-700 hover:bg-red-600 text-white font-bold py-3.5 px-6 rounded-lg shadow-[0_6px_24px_rgba(185,28,28,0.45)] transition-transform active:scale-95 whitespace-nowrap"
+            >
+              <Play className="w-5 h-5 fill-current" />
+              <span>{hasSavedGame ? 'Continue Journey' : 'Play Adventure'}</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={() => {
+                  audioManager.startMusic();
+                  onOpenLevelSelect();
+                }}
+                className="flex items-center justify-center gap-2 bg-stone-900/90 hover:bg-stone-800 border border-stone-700/80 text-stone-100 font-semibold py-3 px-4 rounded-lg transition-transform active:scale-95 whitespace-nowrap text-sm"
+              >
+                <Map className="w-4 h-4 text-amber-400" />
+                <span>Stages</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  audioManager.startMusic();
+                  onOpenUpgrades();
+                }}
+                className="flex items-center justify-center gap-2 bg-stone-900/90 hover:bg-stone-800 border border-stone-700/80 text-stone-100 font-semibold py-3 px-4 rounded-lg transition-transform active:scale-95 whitespace-nowrap text-sm"
+              >
+                <Swords className="w-4 h-4 text-red-400" />
+                <span>Dojo</span>
+              </button>
+            </div>
+
+            <button
+              onClick={onOpenSettings}
+              className="flex items-center justify-center gap-2 bg-stone-950/75 hover:bg-stone-900 border border-stone-800 text-stone-300 font-medium py-2.5 px-4 rounded-lg transition-colors whitespace-nowrap text-sm"
+            >
+              <Settings className="w-4 h-4" />
+              <span>Settings</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom concise controls guide */}
+        <div className="hidden sm:flex items-center gap-4 text-xs text-stone-400">
+          <span>Move: A / D or Arrows</span>
+          <span aria-hidden="true">·</span>
+          <span>Jump / Wall-Jump: Space / W</span>
+          <span aria-hidden="true">·</span>
+          <span>Katana: J</span>
+          <span aria-hidden="true">·</span>
+          <span>Shuriken: K</span>
+          <span aria-hidden="true">·</span>
+          <span>Shadow Dash: L / Shift</span>
         </div>
       </div>
     </div>
