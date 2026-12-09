@@ -153,8 +153,9 @@ export class GameEngine {
   }
 
   private resizeCanvas() {
-    const cssW = Math.max(320, window.innerWidth);
-    const cssH = Math.max(240, window.innerHeight);
+    const canvasRect = this.canvas.getBoundingClientRect();
+    const cssW = Math.max(320, canvasRect.width || window.innerWidth);
+    const cssH = Math.max(240, canvasRect.height || window.innerHeight);
     const rawDpr = window.devicePixelRatio || 1;
     const dprCap = this.graphicsQuality === 'low' ? 1 : this.graphicsQuality === 'medium' ? 1.35 : 2;
     const dpr = Math.min(rawDpr, dprCap);
