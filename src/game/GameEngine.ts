@@ -55,6 +55,11 @@ export class GameEngine {
   private respawnDelayTimer: number = 0;
   private hudSyncCounter: number = 0;
 
+  private handleResize = () => {
+    this.resizeCanvas();
+    if (!this.isRunning) this.render();
+  };
+
   private onPauseRequested: () => void;
   private onGameOver: () => void;
   private onVictory: (finalStats: PlayerStats) => void;
@@ -141,8 +146,10 @@ export class GameEngine {
   }
 
   public setGraphicsQuality(quality: GameSettings['graphicsQuality']) {
+    if (this.graphicsQuality === quality) return;
     this.graphicsQuality = quality;
     this.resizeCanvas();
+    if (!this.isRunning) this.render();
   }
 
   private resizeCanvas() {
@@ -173,6 +180,8 @@ export class GameEngine {
 
   public start() {
     if (this.isRunning) return;
+    this.resizeCanvas();
+    window.addEventListener('resize', this.handleResize);
     this.isRunning = true;
     this.lastTimestamp = performance.now();
     this.animationFrameId = requestAnimationFrame(this.loop);
@@ -180,10 +189,16 @@ export class GameEngine {
 
   public stop() {
     this.isRunning = false;
+    window.removeEventListener('resize', this.handleResize);
     if (this.animationFrameId) {
       cancelAnimationFrame(this.animationFrameId);
       this.animationFrameId = 0;
     }
+  }
+
+  /** Fully release browser resources when this engine will never be resumed. */
+  public dispose() {
+    this.stop();
   }
 
   private loop = (timestamp: number) => {
@@ -346,7 +361,6 @@ export class GameEngine {
   }
 
   private update(dtScale: number) {
-    this.resizeCanvas();
     const input = this.inputManager.getState();
 
     if (input.pausePressed) {
