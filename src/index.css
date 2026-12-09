@@ -5,6 +5,13 @@
   body,
   #root {
     width: 100%;
+    min-height: 100%;
+    height: 100%;
+  }
+
+  html,
+  body {
+    width: 100%;
     height: 100%;
     margin: 0;
     padding: 0;
@@ -17,6 +24,24 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
+  }
+
+  #root {
+    height: 100dvh;
+    min-height: 100dvh;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    touch-action: none;
+  }
+
+  @media (max-height: 500px) and (orientation: landscape) {
+    .mobile-controls button {
+      transform: scale(0.88);
+      transform-origin: center;
+    }
   }
 }
 
