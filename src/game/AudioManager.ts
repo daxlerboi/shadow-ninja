@@ -318,11 +318,23 @@ class AudioManager {
     }, 210);
   }
 
-  public stopMusic() {
+  /** Pause the music scheduler without resetting the current phrase position. */
+  public pauseMusic() {
     if (this.musicInterval) {
       clearInterval(this.musicInterval);
       this.musicInterval = null;
     }
+  }
+
+  /** Resume the music from the point at which it was paused. */
+  public resumeMusic() {
+    this.startMusic();
+  }
+
+  /** Stop music completely and reset the phrase for the next level/session. */
+  public stopMusic() {
+    this.pauseMusic();
+    this.musicStep = 0;
   }
 }
 
