@@ -108,10 +108,12 @@ export default function App() {
     };
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
+    window.addEventListener('orientationchange', checkOrientation);
     const inputMgr = inputManagerRef.current;
 
     return () => {
       window.removeEventListener('resize', checkOrientation);
+      window.removeEventListener('orientationchange', checkOrientation);
       stopActiveEngine();
       inputMgr.dispose();
       audioManager.stopMusic();
@@ -122,14 +124,18 @@ export default function App() {
     // Android Chrome supports locking orientation after a user gesture; fullscreen
     // also hides browser chrome so the game can use the full landscape viewport.
     const root = document.documentElement;
-    if (!document.fullscreenElement && root.requestFullscreen) {
-      void root.requestFullscreen().catch(() => undefined);
-    }
-    const orientation = window.screen.orientation as ScreenOrientation & {
-      lock?: (value: 'landscape') => Promise<void>;
+    const lockLandscape = () => {
+      const orientation = window.screen.orientation as ScreenOrientation & {
+        lock?: (value: 'landscape') => Promise<void>;
+      };
+      if (orientation.lock) {
+        void orientation.lock('landscape').catch(() => undefined);
+      }
     };
-    if (orientation.lock) {
-      void orientation.lock('landscape').catch(() => undefined);
+    if (!document.fullscreenElement && root.requestFullscreen) {
+      void root.requestFullscreen().then(lockLandscape).catch(lockLandscape);
+    } else {
+      lockLandscape();
     }
 
     stopActiveEngine();
