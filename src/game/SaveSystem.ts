@@ -10,14 +10,16 @@ const defaultUpgrades: UpgradeLevels = {
   vitalityLevel: 1,
 };
 
-const defaultProgress: SavedProgress = {
-  unlockedLevels: { 1: 1 },
-  levelScores: {},
-  totalCoins: 0,
-  crystalsCollected: 0,
-  guardiansRescued: 0,
-  upgrades: { ...defaultUpgrades },
-};
+function createDefaultProgress(): SavedProgress {
+  return {
+    unlockedLevels: { 1: 1 },
+    levelScores: {},
+    totalCoins: 0,
+    crystalsCollected: 0,
+    guardiansRescued: 0,
+    upgrades: { ...defaultUpgrades },
+  };
+}
 
 const defaultSettings: GameSettings = {
   masterVolume: 0.75,
@@ -44,11 +46,11 @@ export class SaveSystem {
   public static loadProgress(): SavedProgress {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return { ...defaultProgress, upgrades: { ...defaultUpgrades } };
+      if (!raw) return createDefaultProgress();
 
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') {
-        return { ...defaultProgress, upgrades: { ...defaultUpgrades } };
+        return createDefaultProgress();
       }
 
       const unlockedLevels: { [worldId: number]: number } = { 1: 1 };
@@ -95,7 +97,7 @@ export class SaveSystem {
       };
     } catch (e) {
       console.error('Corrupted save data detected, falling back to default:', e);
-      return { ...defaultProgress, upgrades: { ...defaultUpgrades } };
+      return createDefaultProgress();
     }
   }
 
