@@ -64,13 +64,24 @@ export default function App() {
     }
   }, [settings]);
 
+  // Keep the music scheduler aligned with the actual game screen.
+  useEffect(() => {
+    if (screen === 'playing') {
+      audioManager.resumeMusic();
+    } else if (screen === 'paused') {
+      audioManager.pauseMusic();
+    } else {
+      audioManager.stopMusic();
+    }
+  }, [screen]);
+
   const stopActiveEngine = useCallback(() => {
     if (pendingStartRafRef.current !== null) {
       cancelAnimationFrame(pendingStartRafRef.current);
       pendingStartRafRef.current = null;
     }
     if (engineRef.current) {
-      engineRef.current.stop();
+      engineRef.current.dispose();
       engineRef.current = null;
     }
     inputManagerRef.current.resetTouch();
